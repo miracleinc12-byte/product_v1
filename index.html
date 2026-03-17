@@ -1,14 +1,180 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hello World</title>
-  <link href='/style.css' rel='stylesheet'>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Modern Times | Breaking News, World News & Multimedia</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=PT+Serif:ital,wght@0,400;0,700;1,400;1,700&family=Inter:wght@400;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <!-- Financial Charting Library -->
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <!-- Google AdSense -->
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8394607607930774" crossorigin="anonymous"></script>
 </head>
 <body>
-  <h1>Hello, world!</h1>
-  <button onclick="console.log('hello');">Press me</button>
-  <script defer type="text/javascript" src="/main.js"></script>
+    <div class="adsense-top">
+        <ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-8394607607930774" data-ad-slot="5585213874" data-ad-format="auto" data-full-width-responsive="true"></ins>
+        <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    </div>
+
+    <header class="masthead">
+        <div class="container">
+            <div class="masthead-top">
+                <div class="date-weather" id="current-date">Saturday, March 14, 2026</div>
+                <div class="motto">"All the News That's Fit to Print"</div>
+                <div class="actions">
+                    <button id="theme-toggle" class="theme-btn" aria-label="Toggle Dark Mode">
+                        <svg class="sun-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                        <svg class="moon-icon hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                    </button>
+                    <button class="search-btn" aria-label="Search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></button>
+                </div>
+            </div>
+            <div class="masthead-logo"><a href="/">THE MODERN TIMES</a></div>
+            <nav class="masthead-nav">
+                <ul id="main-nav-links">
+                    <li><a href="/" class="nav-home-btn">HOME</a></li>
+                    <li><a href="#" data-category="World">World</a></li>
+                    <li><a href="#" data-category="Business">Business</a></li>
+                    <li><a href="#" data-category="Politics">Politics</a></li>
+                    <li><a href="#" data-category="Tech">Tech</a></li>
+                    <li><a href="#" data-category="Science">Science</a></li>
+                    <li><a href="#" data-view="markets">Markets</a></li>
+                    <li><a href="#" data-category="Health">Health</a></li>
+                    <li><a href="#" data-category="Style">Style</a></li>
+                    <li><a href="#" data-category="Travel">Travel</a></li>
+                    <li><a href="#" data-category="Opinion">Opinion</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <div id="interstitial-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="ad-notice">ADVERTISEMENT</span>
+                <button class="close-modal" id="close-ad-btn">Close & Continue &times;</button>
+            </div>
+            <div class="modal-body">
+                <ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-8394607607930774" data-ad-slot="5585213874" data-ad-format="auto" data-full-width-responsive="true"></ins>
+                <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+            </div>
+        </div>
+    </div>
+
+    <main class="container hidden" id="article-view">
+        <div class="article-nav"><button class="back-home-btn" id="back-to-news-btn">Back to News</button></div>
+        <article class="full-article-content" id="full-article-body"></article>
+    </main>
+
+    <main class="container page-grid" id="main-content-grid">
+        <div class="left-column">
+            <div class="section-title">The Latest</div>
+            <div class="story-list">
+                <news-article headline="Amazon Protection Pact Shows Early Success" summary="Deforestation rates drop by 40% following new satellite monitoring." size="small" image="https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?auto=format&fit=crop&q=80&w=800"></news-article>
+                <news-article headline="Tokyo's Hyper-Loop Transit System Opens" summary="The new magnetic rail cuts cross-city travel time to five minutes." size="small" image="https://images.unsplash.com/photo-1540959733332-e94e270b4183?auto=format&fit=crop&q=80&w=800"></news-article>
+            </div>
+        </div>
+
+        <div class="center-column">
+            <div class="section-title">Great Reads</div>
+            <news-slideshow id="main-slideshow"></news-slideshow>
+            
+            <!-- Prominent Market Section -->
+            <section class="market-section homepage-market">
+                <div class="market-grid">
+                    <market-index symbol="SP500" name="S&P 500" value="5,117.94" change="+45.21" percent="+0.89%"></market-index>
+                    <market-index symbol="NASDAQ" name="Nasdaq" value="16,177.77" change="+180.32" percent="+1.13%"></market-index>
+                    <market-index symbol="DOW" name="Dow 30" value="38,905.66" change="+125.10" percent="+0.32%"></market-index>
+                    <market-index symbol="KOSPI" name="KOSPI" value="2,682.45" change="+12.30" percent="+0.46%"></market-index>
+                </div>
+            </section>
+            
+            <!-- Dynamic Feed Section -->
+            <div id="user-articles">
+                <!-- Most important news will be here dynamically -->
+            </div>
+        </div>
+
+        <aside class="right-column">
+            <div class="section-title">Opinion</div>
+            <section class="opinion-section">
+                <div class="opinion-item" style="border-bottom: 1px solid var(--border-nyt); padding-bottom: 15px; margin-bottom: 15px;">
+                    <span class="author" style="font-family: var(--font-sans); font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Paul Krugman</span>
+                    <h3 style="font-size: 17px; margin-top: 5px;"><a href="#">The Inflation Myth and Why Markets Are Wrong</a></h3>
+                </div>
+                <div class="opinion-item" style="border-bottom: 1px solid var(--border-nyt); padding-bottom: 15px; margin-bottom: 15px;">
+                    <span class="author" style="font-family: var(--font-sans); font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Maureen Dowd</span>
+                    <h3 style="font-size: 17px; margin-top: 5px;"><a href="#">The Political Theatre of 2026</a></h3>
+                </div>
+            </section>
+        </aside>
+    </main>
+
+    <section id="homepage-category-sections" class="container"></section>
+
+    <main class="container hidden" id="markets-view">
+        <header class="section-header"><h1>Markets Overview</h1></header>
+        
+        <div class="markets-dashboard">
+            <!-- Stocks Section -->
+            <section class="market-category-group">
+                <div class="section-title">Major Stock Indices</div>
+                <div class="charts-multi-grid" id="grid-stocks"></div>
+            </section>
+
+            <!-- Crypto Section -->
+            <section class="market-category-group">
+                <div class="section-title">Cryptocurrencies</div>
+                <div class="charts-multi-grid" id="grid-crypto"></div>
+            </section>
+
+            <!-- Commodities Section -->
+            <section class="market-category-group">
+                <div class="section-title">Commodities</div>
+                <div class="charts-multi-grid" id="grid-commodities"></div>
+            </section>
+
+            <!-- Forex Section -->
+            <section class="market-category-group">
+                <div class="section-title">Currencies (Forex)</div>
+                <div class="charts-multi-grid" id="grid-forex"></div>
+            </section>
+        </div>
+
+        <div class="section-divider"></div>
+        <h3>Market News</h3>
+        <div id="markets-news-grid" class="section-grid"></div>
+    </main>
+
+    <main class="container hidden" id="category-view">
+        <div class="section-nav-info"><button class="back-home-btn" id="back-home-btn">Back to Home</button></div>
+        <header class="section-header"><h1 id="category-title">Section Name</h1></header>
+        <div class="section-layout">
+            <div id="category-hero-section" class="section-hero"></div>
+            <div id="category-latest-sidebar" class="section-sidebar"><h3>Latest</h3><div id="category-sidebar-list"></div></div>
+        </div>
+        <div class="section-divider"></div>
+        <div id="category-articles-grid" class="section-grid"></div>
+    </main>
+
+    <footer class="main-footer">
+        <div class="container">
+            <div class="footer-logo">THE MODERN TIMES</div>
+            <nav class="footer-nav">
+                <ul>
+                    <li><a href="/">Home</a></li>
+                    <li><a href="admin.html" style="color: #999; border: 1px solid #999; padding: 2px 5px; border-radius: 3px; font-size: 9px;">ADMIN</a></li>
+                </ul>
+            </nav>
+            <div class="footer-bottom"><p>&copy; 2026 The Modern Times Company. All rights reserved.</p></div>
+        </div>
+    </footer>
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script type="module" src="main.js"></script>
 </body>
 </html>
