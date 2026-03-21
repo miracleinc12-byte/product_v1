@@ -3,12 +3,13 @@
 // We will use the db initialized in firebase_config.js for simplicity
 
 const firebaseConfig = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT_ID.appspot.com",
-    messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-    appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyDK3SG9ixSpUPrO1yIRxkz0vXWMOK3Ro4g",
+  authDomain: "product-345fd.firebaseapp.com",
+  projectId: "product-345fd",
+  storageBucket: "product-345fd.firebasestorage.app",
+  messagingSenderId: "53907132444",
+  appId: "1:53907132444:web:59c282d658642009d3cfd9",
+  measurementId: "G-THJNSHMGX3"
 };
 
 if (!firebase.apps.length) {

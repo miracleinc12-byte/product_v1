@@ -1,44 +1,90 @@
 const express = require('express');
-const fetch = require('node-fetch');
+const path = require('path');
 const app = express();
-const port = 3000;
+const port = process.env.PORT || 8080;
 
 app.use(express.json());
+app.use(express.static(__dirname));
 
-// CORS Middleware to allow requests from the frontend
+// CORS
 app.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', '*'); // Allow all origins for simplicity
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    if (req.method === 'OPTIONS') {
-        return res.sendStatus(200);
-    }
     next();
 });
 
-app.post('/api/news', async (req, res) => {
-    const { apiUrl, apiKey } = req.body;
+// Firestore Admin
+const admin = require('firebase-admin');
+if (!admin.apps.length) {
+    admin.initializeApp({ projectId: 'product-345fd' });
+}
+const db = admin.firestore();
 
-    if (!apiUrl || !apiKey) {
-        return res.status(400).json({ error: 'Missing apiUrl or apiKey' });
-    }
+// API 설정 서빙
+app.get('/api/settings', async (req, res) => {
+    try {
+        const doc = await db.collection('settings').doc('global_config').get();
+        res.json(doc.exists ? doc.data() : {});
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// 외부 API 프록시
+app.post('/api/news', async (req, res) => {
+    try {
+        const response = await fetch(req.body.apiUrl);
+        const data = await response.json();
+        res.json(data);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// AI 기사 생성 (가장 안정적인 v1 API 사용)
+app.post('/api/generate', async (req, res) => {
+    const { prompt, apiKey, engine } = req.body;
+    console.log(`[AI Request] Engine: ${engine} (Safe Mode)`);
 
     try {
-        const response = await fetch(apiUrl, {
-            headers: {
-                'X-Api-Key': apiKey // Use the correct header for NewsAPI
-            }
-        });
+        if (engine === 'gemini') {
+            // v1 API + gemini-1.5-flash (가장 높은 가용성)
+            const url = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }]
+                })
+            });
 
-        const data = await response.json();
-        res.status(response.status).json(data); // Forward the status and data
+            const data = await response.json();
+            if (data.error) throw new Error(data.error.message);
 
+            const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            res.json({ text });
+
+        } else {
+            // ChatGPT (GPT-4o)
+            const response = await fetch('https://api.openai.com/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model: "gpt-4o",
+                    messages: [{ role: "user", content: prompt }]
+                })
+            });
+            const data = await response.json();
+            res.json({ text: data.choices?.[0]?.message?.content });
+        }
     } catch (error) {
-        console.error('Error proxying to NewsAPI:', error);
-        res.status(500).json({ error: 'Failed to fetch news from proxy' });
+        console.error("[SERVER] AI Error:", error.message);
+        res.status(500).json({ error: error.message });
     }
 });
 
-app.listen(port, () => {
-    console.log(`Proxy server listening at http://localhost:${port}`);
+app.get('*', (req, res) => { res.sendFile(path.join(__dirname, 'index.html')); });
+
+app.listen(port, '0.0.0.0', () => {
+    console.log(`🚀 Safe API Server running at http://0.0.0.0:${port}`);
 });

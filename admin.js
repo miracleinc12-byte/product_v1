@@ -1,275 +1,209 @@
-// --- Firebase Initialization (Web SDK Compat) ---
-const firebaseConfig = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT_ID.appspot.com",
-    messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-    appId: "YOUR_APP_ID"
+// --- Global State ---
+window.db = null;
+window.globalSettings = {};
+window.internationalTrends = [];
+window.currentTrendCategory = "world";
+window.selectedImages = [];
+
+// API Base URL (Cloudflare Workers 배포 시 도메인에 맞춰 설정)
+// IDX 환경에서는 호스트네임 앞의 포트번호(예: 8080-)를 8787-로 바꿔야 합니다.
+const API_BASE_URL = window.location.hostname.includes('idx.google.com') 
+    ? window.location.origin.replace(/\/\/\d+-/, "//8787-")
+    : (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? 'http://localhost:8787' : ''); 
+
+// --- [핵심] 모든 함수를 window에 즉시 등록하여 ReferenceError 원천 차단 ---
+
+window.showTab = function(tabId) {
+    console.log("Switching Tab:", tabId);
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
+    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+    const target = document.getElementById('tab-' + tabId);
+    if (target) target.classList.remove('hidden');
+    document.getElementById('nav-' + tabId)?.classList.add('active');
+
+    if (tabId === 'published') window.loadPublished();
+    if (tabId === 'settings') window.loadSettings();
+    if (tabId === 'trending') window.fetchLiveTrends();
 };
 
-if (!firebase.apps.length) {
-    firebase.initializeApp(firebaseConfig);
-}
-const db = firebase.firestore();
-
-// Global State
-let selectedTrendingImage = "";
-let currentTrendCategory = "world";
-let internationalTrends = [];
-
-// 카테고리별 글로벌 검색 최적화 매핑
-const categoryMap = {
-    'world': { apiCat: 'general', q: 'world news', gNewsCat: 'world', nytSection: 'world' },
-    'business': { apiCat: 'business', q: 'economy business', gNewsCat: 'business', nytSection: 'business' },
-    'politics': { apiCat: 'politics', q: 'politics government', gNewsCat: 'nation', nytSection: 'politics' },
-    'technology': { apiCat: 'technology', q: 'tech innovation', gNewsCat: 'technology', nytSection: 'technology' },
-    'science': { apiCat: 'science', q: 'science discovery', gNewsCat: 'science', nytSection: 'science' },
-    'health': { apiCat: 'health', q: 'medical health', gNewsCat: 'health', nytSection: 'health' },
-    'style': { apiCat: 'entertainment', q: 'fashion luxury style', gNewsCat: 'entertainment', nytSection: 'fashion' },
-    'travel': { apiCat: 'general', q: 'travel destination tourism', gNewsCat: 'general', nytSection: 'travel' },
-    'opinion': { apiCat: 'general', q: 'opinion editorial column', gNewsCat: 'general', nytSection: 'opinion' },
-    'entertainment': { apiCat: 'entertainment', q: 'hollywood celebrity movie', gNewsCat: 'entertainment', nytSection: 'theater' },
-    'markets': { apiCat: 'business', q: 'stock market finance crypto', gNewsCat: 'business', nytSection: 'business' }
+window.setTrendCategory = function(category, btn) {
+    console.log("Set Category:", category);
+    window.currentTrendCategory = category;
+    document.querySelectorAll('#trend-category-filter .btn-sm').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const catDisplay = document.getElementById('current-cat-name');
+    if (catDisplay) catDisplay.textContent = btn.textContent;
+    window.fetchLiveTrends();
 };
 
-// --- Settings ---
-function saveSettings() {
+window.loadSettings = async function() {
+    console.log("Fetching settings from server proxy...");
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/settings`);
+        const data = await res.json();
+        if (data && Object.keys(data).length > 0) {
+            window.globalSettings = data;
+            const mappings = { 'nyt': 'key-nyt', 'gemini': 'key-gemini', 'newsapi': 'key-newsapi', 'gnews': 'key-gnews', 'chatgpt': 'key-chatgpt' };
+            for (const [dbKey, elId] of Object.entries(mappings)) {
+                const el = document.getElementById(elId);
+                if (el) el.value = window.globalSettings[dbKey] || '';
+            }
+            window.checkApiStatus();
+        }
+    } catch (err) { console.error("Sync Error:", err); }
+};
+
+window.saveSettings = async function() {
     const settings = {
-        newsapi: document.getElementById('key-newsapi').value,
-        gnews: document.getElementById('key-gnews').value,
         nyt: document.getElementById('key-nyt').value,
         gemini: document.getElementById('key-gemini').value,
-        chatgpt: document.getElementById('key-chatgpt').value
+        newsapi: document.getElementById('key-newsapi').value,
+        chatgpt: document.getElementById('key-chatgpt').value,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     };
-    localStorage.setItem('admin_api_keys', JSON.stringify(settings));
-    alert("Global Settings Saved.");
-    checkApiStatus();
-}
+    try {
+        await window.db.collection('settings').doc('global_config').set(settings, { merge: true });
+        window.globalSettings = settings;
+        alert("설정이 저장되었습니다.");
+        window.checkApiStatus();
+    } catch (err) { alert("저장 실패"); }
+};
 
-function loadSettings() {
-    const settings = JSON.parse(localStorage.getItem('admin_api_keys') || '{}');
-    if (document.getElementById('key-newsapi')) {
-        document.getElementById('key-newsapi').value = settings.newsapi || '';
-        document.getElementById('key-gnews').value = settings.gnews || '';
-        document.getElementById('key-nyt').value = settings.nyt || '';
-        document.getElementById('key-gemini').value = settings.gemini || '';
-        document.getElementById('key-chatgpt').value = settings.chatgpt || '';
-    }
-    checkApiStatus();
-}
-
-function checkApiStatus() {
-    const settings = JSON.parse(localStorage.getItem('admin_api_keys') || '{}');
+window.checkApiStatus = function() {
     const bar = document.getElementById('api-status-bar');
-    if (!bar) return;
-    let count = 0;
-    if (settings.newsapi) count++;
-    if (settings.gnews) count++;
-    if (settings.nyt) count++;
-    if (settings.gemini) count++;
-    
-    if (count > 0) {
-        bar.style.background = "#e6f4ea"; bar.style.color = "#1e8e3e";
-        bar.textContent = `● GLOBAL APIs Connected (${count} Active)`;
-    } else {
-        bar.style.background = "#fce8e6"; bar.style.color = "#d93025";
-        bar.textContent = "○ Global Keys Required";
+    if (bar) {
+        let count = 0;
+        if (window.globalSettings.nyt) count++;
+        if (window.globalSettings.gemini) count++;
+        if (window.globalSettings.newsapi) count++;
+        bar.textContent = `● ${count} APIs Connected`;
     }
-}
+};
 
-// --- Trending Core ---
-function setTrendCategory(cat, btn) {
-    currentTrendCategory = cat;
-    document.querySelectorAll('#trend-category-filter .btn').forEach(b => b.classList.remove('active'));
-    if (btn) btn.classList.add('active');
-    const title = document.getElementById('current-cat-name');
-    if (title && btn) title.textContent = btn.textContent;
-    fetchLiveTrends();
-}
+window.aiGenerate = async function() {
+    const h = document.getElementById('art-headline').value;
+    const engine = document.getElementById('ai-engine-select').value;
+    const persona = document.getElementById('ai-persona-select').value;
+    const apiKey = (engine === 'gemini') ? window.globalSettings.gemini : window.globalSettings.chatgpt;
 
-function renderTrends() {
-    const el = document.getElementById('trending-list-international');
-    if (!el) return;
-    el.innerHTML = internationalTrends.length ? '' : '<tr><td colspan="3" style="text-align:center; padding:30px;">No global trends found. Check API keys.</td></tr>';
-    
-    internationalTrends.forEach(item => {
-        const row = document.createElement('tr');
-        row.innerHTML = `
-            <td>
-                <div style="font-size:11px; font-weight:700;">${item.topic}</div>
-                <div style="font-size:9px; color:#888; margin-top:2px;">
-                    <span style="color:var(--accent); font-weight:800;">${item.source}</span> • #${item.category}
-                </div>
-            </td>
-            <td><span class="badge" style="font-size:9px;">${item.interest}</span></td>
-            <td><button class="btn btn-accent" style="padding: 3px 8px; font-size: 9px;" onclick="draftFromTrending('${item.topic.replace(/'/g, "\\'")}', '${item.category}', '${item.image}', '${item.url}')">Draft</button></td>
-        `;
-        el.appendChild(row);
-    });
-}
-
-async function fetchLiveTrends(event) {
-    const settings = JSON.parse(localStorage.getItem('admin_api_keys') || '{}');
-    const btn = event ? event.currentTarget : null;
-    if (btn) { btn.textContent = "Syncing..."; btn.disabled = true; }
-
-    const config = categoryMap[currentTrendCategory] || categoryMap['world'];
+    if (!h || !apiKey) { alert("제목과 키가 필요합니다."); return; }
+    const btn = document.querySelector('.btn-ai');
+    btn.textContent = "AI 분석 중..."; btn.disabled = true;
 
     try {
-        // NYT Top Stories
-        const fetchNYT = async () => {
-            if (!settings.nyt) return [];
-            try {
-                const section = config.nytSection || 'home';
-                const url = `https://api.nytimes.com/svc/topstories/v2/${section}.json?api-key=${settings.nyt}`;
-                const res = await fetch(url);
-                const data = await res.json();
-                return (data.results || []).slice(0, 15).map(a => ({
-                    topic: a.title, category: currentTrendCategory.toUpperCase(), source: "The NYT", interest: "High", image: a.multimedia?.[0]?.url || "", url: a.url
-                }));
-            } catch { return []; }
-        };
-
-        // NewsAPI International
-        const fetchNewsAPI = async () => {
-            if (!settings.newsapi) return [];
-            try {
-                const targetUrl = `https://newsapi.org/v2/top-headlines?country=us&category=${config.apiCat}&q=${encodeURIComponent(config.q)}&apiKey=${settings.newsapi}`;
-                const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
-                const res = await fetch(proxyUrl);
-                const data = await res.json();
-                return (data.articles || []).map(a => ({
-                    topic: a.title, category: currentTrendCategory.toUpperCase(), source: "NewsAPI", interest: "Live", image: a.urlToImage || "", url: a.url
-                }));
-            } catch { return []; }
-        };
-
-        // Google Trends US
-        const fetchGoogle = async () => {
-            try {
-                const targetUrl = `https://trends.google.com/trends/trendingsearches/daily/rss?geo=US`;
-                const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
-                const res = await fetch(proxyUrl);
-                const xmlText = await res.text();
-                const items = new DOMParser().parseFromString(xmlText, "text/xml").querySelectorAll("item");
-                return Array.from(items).map(item => ({
-                    topic: item.querySelector("title").textContent,
-                    category: "TREND",
-                    source: "Google",
-                    interest: item.getElementsByTagName("ht:approx_traffic")[0]?.textContent || "Hot",
-                    image: item.getElementsByTagName("ht:news_item")[0]?.getElementsByTagName("ht:news_item_picture")[0]?.textContent || "",
-                    url: item.getElementsByTagName("ht:news_item")[0]?.getElementsByTagName("ht:news_item_url")[0]?.textContent || ""
-                }));
-            } catch { return []; }
-        };
-
-        const [nyt, news, gTrends] = await Promise.all([fetchNYT(), fetchNewsAPI(), fetchGoogle()]);
-
-        // Merge and show up to 30 items for a dense global view
-        internationalTrends = [...nyt, ...news, ...gTrends].slice(0, 30);
-
-        if (!internationalTrends.length) {
-            internationalTrends = [{ topic: `Global trend data for ${currentTrendCategory} not available.`, category: "N/A", source: "System", interest: "-", image: "", url: "" }];
+        const prompt = `${persona} 스타일로 기사 "${h}" 작성. JSON응답: {"keywords":[], "summary":"", "content":""}`;
+        const res = await fetch(`${API_BASE_URL}/api/generate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt, apiKey, engine })
+        });
+        const data = await res.json();
+        const jsonMatch = data.text.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+            const result = JSON.parse(jsonMatch[0]);
+            document.getElementById('art-summary').value = result.summary;
+            document.getElementById('art-content').value = result.content;
+            document.getElementById('art-keywords').value = result.keywords.join(', ');
         }
+        alert("생성 완료!");
+    } catch (err) { alert("AI 오류"); }
+    finally { btn.textContent = "AI 자동 초안 생성"; btn.disabled = false; }
+};
 
-        renderTrends();
+window.fetchImagesByKeywords = async function() {
+    const kw = document.getElementById('art-keywords').value;
+    const count = document.getElementById('image-count-select').value;
+    const newsKey = window.globalSettings.newsapi;
+    if (!kw || !newsKey) { alert("키워드와 NewsAPI 키가 필요합니다."); return; }
+    try {
+        const q = kw.split(',')[0].trim();
+        const res = await fetch(`${API_BASE_URL}/api/news`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ apiUrl: `https://newsapi.org/v2/everything?q=${encodeURIComponent(q)}&pageSize=30&apiKey=${newsKey}` })
+        });
+        const data = await res.json();
+        window.selectedImages = (data.articles || []).filter(a => a.urlToImage).map(a => a.urlToImage).slice(0, count);
+        document.getElementById('collected-images-preview').innerHTML = window.selectedImages.map(url => `<img src="${url}" style="width:100%; height:80px; object-fit:cover; border-radius:4px;">`).join('');
+        alert("이미지 수집 완료!");
+    } catch (err) { alert("수집 실패"); }
+};
 
-    } catch (err) {
-        console.error("Fetch Error:", err);
-    } finally {
-        if (btn) { btn.textContent = "Refresh Global Feed"; btn.disabled = false; }
-    }
-}
+window.fetchLiveTrends = async function() {
+    const apiKey = window.globalSettings.nyt;
+    if (!apiKey) return;
+    try {
+        const res = await fetch(`${API_BASE_URL}/api/news`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ apiUrl: `https://api.nytimes.com/svc/topstories/v2/${window.currentTrendCategory}.json?api-key=${apiKey}` })
+        });
+        const data = await res.json();
+        window.internationalTrends = data.results || [];
+        document.getElementById('trending-list-international').innerHTML = window.internationalTrends.map((t, idx) => `
+            <tr><td>${idx+1}</td><td><b>${t.title}</b></td><td><button class="btn btn-sm" onclick="window.useTrendForDraft(${idx})">선택</button></td></tr>
+        `).join('');
+    } catch (err) { }
+};
 
-// --- Utils & Editor ---
-function draftFromTrending(topic, category, image, url) {
-    document.getElementById('art-headline').value = topic;
-    document.getElementById('art-category').value = "World";
-    document.getElementById('art-source-url').value = url;
-    selectedTrendingImage = image;
-    showTab('editor');
-    aiGenerate();
-}
+window.useTrendForDraft = function(idx) {
+    const t = window.internationalTrends[idx];
+    document.getElementById('art-headline').value = t.title;
+    document.getElementById('art-summary').value = t.abstract;
+    window.showTab('editor');
+};
 
-async function aiGenerate() {
-    const headline = document.getElementById('art-headline').value;
-    if (!headline) return;
-    const btn = document.querySelector('.btn-ai');
-    btn.textContent = "AI Analyzing..."; btn.disabled = true;
+window.publishArticle = async function() {
+    const h = document.getElementById('art-headline').value;
+    if (!h) return;
+    try {
+        await window.db.collection('articles').add({
+            headline: h,
+            summary: document.getElementById('art-summary').value,
+            content: document.getElementById('art-content').value,
+            images: window.selectedImages,
+            date: new Date().toLocaleDateString('ko-KR'),
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        alert("발행 성공!");
+        window.showTab('published');
+    } catch (err) { }
+};
 
-    setTimeout(() => {
-        document.getElementById('art-summary').value = `[Global Insight] A deep dive into: ${headline}`;
-        document.getElementById('art-content').value = `<p>Real-time global analysis shows this topic is currently leading discussions in its field.</p><p>Source: <a href="${document.getElementById('art-source-url').value}" target="_blank">Full Report</a></p>`;
-        document.getElementById('art-image').value = selectedTrendingImage || "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&q=80&w=1200";
-        btn.textContent = "AI Draft Created"; btn.disabled = false;
-    }, 1000);
-}
+window.loadPublished = async function() {
+    try {
+        const snap = await window.db.collection('articles').orderBy('timestamp', 'desc').get();
+        document.getElementById('published-list').innerHTML = snap.docs.map(doc => `<div style="padding:10px; border-bottom:1px solid #eee;">${doc.data().headline}</div>`).join('');
+    } catch (err) { }
+};
 
-async function publishArticle() {
+window.previewArticle = function() {
     const h = document.getElementById('art-headline').value;
     const c = document.getElementById('art-content').value;
-    if (!h || !c) { alert("Missing Content"); return; }
-    
-    const article = {
-        headline: h,
-        summary: document.getElementById('art-summary').value,
-        content: c,
-        category: document.getElementById('art-category').value,
-        image: document.getElementById('art-image').value || "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&q=80&w=1200",
-        author: "AI Reporter",
-        date: new Date().toLocaleDateString('en-US'),
-        type: document.getElementById('art-type').value,
-        timestamp: firebase.firestore.FieldValue.serverTimestamp()
-    };
+    const imgs = window.selectedImages.map(url => `<img src="${url}" style="width:100%; margin-bottom:10px;">`).join('');
+    document.getElementById('preview-content').innerHTML = `<h1>${h}</h1>${imgs}<div>${c}</div>`;
+    document.getElementById('preview-modal').classList.remove('hidden');
+};
 
-    try {
-        await db.collection('articles').add(article);
-        alert("Article Published Globally!");
-        showTab('published');
-    } catch (err) {
-        console.error("Publish Error:", err);
-        alert("Failed to publish to Firestore.");
+window.closePreview = function() { document.getElementById('preview-modal').classList.add('hidden'); };
+
+// --- 초기화 및 실행 ---
+async function init() {
+    if (typeof firebase !== 'undefined') {
+        if (!firebase.apps.length) firebase.initializeApp({
+            apiKey: "AIzaSyDK3SG9ixSpUPrO1yIRxkz0vXWMOK3Ro4g",
+            authDomain: "product-345fd.firebaseapp.com",
+            projectId: "product-345fd",
+            storageBucket: "product-345fd.firebasestorage.app",
+            messagingSenderId: "53907132444",
+            appId: "1:53907132444:web:59c282d658642009d3cfd9"
+        });
+        window.db = firebase.firestore();
+        await window.loadSettings(); // 설정 먼저 로드
+        window.showTab('editor'); // 그 다음 탭 표시
+        console.log("✅ Admin System Ready");
+    } else {
+        setTimeout(init, 100);
     }
 }
-
-async function loadPublished() {
-    const list = document.getElementById('published-list');
-    if (!list) return;
-    
-    try {
-        const snapshot = await db.collection('articles').orderBy('timestamp', 'desc').limit(20).get();
-        if (snapshot.empty) {
-            list.innerHTML = '<p style="text-align:center;">No published articles.</p>';
-            return;
-        }
-        
-        list.innerHTML = snapshot.docs.map(doc => {
-            const a = doc.data();
-            return `
-                <div style="border-bottom:1px solid #eee; padding:15px 0; display:flex; justify-content:space-between; align-items:center;">
-                    <div><strong>${a.headline}</strong><br><small>${a.category} • ${a.date}</small></div>
-                    <button class="btn" style="background:#d42027; padding:5px 10px;" onclick="deleteArticle('${doc.id}')">Delete</button>
-                </div>
-            `;
-        }).join('');
-    } catch (err) {
-        console.error("Load Error:", err);
-        list.innerHTML = '<p style="text-align:center; color:red;">Error loading articles from Firestore.</p>';
-    }
-}
-
-async function deleteArticle(id) {
-    if(!confirm("Delete this article?")) return;
-    try {
-        await db.collection('articles').doc(id).delete();
-        loadPublished();
-    } catch (err) {
-        alert("Delete failed.");
-    }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    loadSettings();
-    fetchLiveTrends();
-});
+document.addEventListener('DOMContentLoaded', init);

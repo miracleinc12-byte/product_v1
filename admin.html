@@ -166,78 +166,92 @@
     <aside class="sidebar">
         <div class="sidebar-header">Modern Admin</div>
         <ul class="nav-links">
-            <li class="active" onclick="showTab('editor')">기사 작성</li>
-            <li onclick="showTab('trending')">실시간 글로벌 트렌드</li>
-            <li onclick="showTab('published')">발행된 콘텐츠</li>
-            <li onclick="showTab('settings')">설정 (API 관리)</li>
+            <li class="active nav-link" id="nav-editor" onclick="window.showTab('editor')">기사 작성</li>
+            <li class="nav-link" id="nav-trending" onclick="window.showTab('trending')">실시간 글로벌 트렌드</li>
+            <li class="nav-link" id="nav-published" onclick="window.showTab('published')">발행된 콘텐츠</li>
+            <li class="nav-link" id="nav-settings" onclick="window.showTab('settings')">설정 (API 관리)</li>
             <li onclick="window.location.href='index.html'">사이트 보기</li>
         </ul>
     </aside>
 
     <main class="main-content">
         <!-- Editor Tab -->
-        <div id="tab-editor">
+        <div id="tab-editor" class="tab-content">
             <div class="header">
                 <h1>새 기사 작성</h1>
                 <div style="gap: 10px; display: flex; align-items: center;">
-                    <label style="font-size: 11px; font-weight: 800; margin-right: 5px;">사용 AI:</label>
-                    <select id="ai-model-select" style="width: auto; padding: 5px; font-size: 11px; font-weight: 700;">
-                        <option value="gemini">Google Gemini</option>
-                        <option value="chatgpt">OpenAI ChatGPT</option>
-                    </select>
-                    <button class="btn btn-ai" onclick="aiGenerate()">AI 자동 초안 생성</button>
-                    <button class="btn btn-accent" onclick="previewArticle()">미리보기</button>
-                    <button class="btn" onclick="publishArticle()">즉시 발행</button>
+                    <button class="btn btn-ai" onclick="window.aiGenerate()">AI 자동 초안 생성</button>
+                    <button class="btn btn-accent" onclick="window.previewArticle()">미리보기</button>
+                    <button class="btn" onclick="window.publishArticle()">즉시 발행</button>
                 </div>
             </div>
 
             <div class="card">
+                <!-- AI Engine & Persona -->
+                <div class="form-group" style="background: #f0f4f8; padding: 20px; border-radius: 8px; margin-bottom: 25px; display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px;">
+                    <div>
+                        <label style="color: var(--accent);">1. 사용할 AI 엔진:</label>
+                        <select id="ai-engine-select" style="padding: 10px; font-weight: 700;">
+                            <option value="gemini">Google Gemini 3.1 Pro (최상위)</option>
+                            <option value="chatgpt">OpenAI ChatGPT (GPT-4o)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="color: var(--accent);">2. 작성 페르소나:</label>
+                        <select id="ai-persona-select" style="padding: 10px; font-weight: 700;">
+                            <option value="investigative">수석 탐사 보도 기자 (전문적/심층적)</option>
+                            <option value="tech-expert">IT 전문 칼럼니스트 (기술 중심/트렌디)</option>
+                            <option value="storyteller">스토리텔러 (감성적/서사적)</option>
+                            <option value="analyst">경제 분석 전문가 (객관적/데이터 중심)</option>
+                        </select>
+                    </div>
+                </div>
+
                 <div class="form-group">
                     <label>기사 제목</label>
                     <input type="text" id="art-headline" placeholder="제목을 입력하세요...">
                 </div>
-                <div class="form-group" style="display: flex; gap: 20px; flex-wrap: wrap;">
-                    <div style="flex: 1; min-width: 150px;">
-                        <label>카테고리</label>
-                        <select id="art-category">
-                            <option>World</option>
-                            <option>Tech</option>
-                            <option>Business</option>
-                            <option>Science</option>
-                            <option>Politics</option>
-                            <option>Entertainment</option>
-                            <option>Health</option>
-                            <option>Travel</option>
-                            <option>Style</option>
-                        </select>
+
+                <!-- Keywords & Auto Image Section -->
+                <div class="form-group" style="background: #fff; border: 1px solid var(--border); padding: 20px; border-radius: 8px; margin-bottom: 25px;">
+                    <label style="color: var(--primary); display: flex; justify-content: space-between; align-items: center;">
+                        이미지 및 키워드 설정
+                        <span style="font-size: 11px; color: #888;">AI 초안 생성 시 키워드가 자동 추출됩니다.</span>
+                    </label>
+                    
+                    <div style="margin: 15px 0;">
+                        <label style="font-size: 12px;">추출된 키워드 (쉼표로 구분)</label>
+                        <input type="text" id="art-keywords" placeholder="예: 인공지능, 실리콘밸리, 반도체..." style="background: #fafafa;">
+                        <div id="keywords-chips" style="display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px;"></div>
                     </div>
-                    <div style="flex: 1; min-width: 150px;">
-                        <label>기사 유형</label>
-                        <select id="art-type">
-                            <option value="Normal">일반 (Normal)</option>
-                            <option value="LIVE">속보 (LIVE)</option>
-                            <option value="News Analysis">뉴스 분석</option>
-                            <option value="Dispatch">현장 리포트 (Dispatch)</option>
-                        </select>
+
+                    <div style="display: flex; align-items: center; gap: 20px; padding-top: 10px; border-top: 1px dashed #eee;">
+                        <div>
+                            <label style="font-size: 12px; margin-bottom: 5px;">필요한 이미지 장수</label>
+                            <select id="image-count-select" style="width: 80px; padding: 8px;">
+                                <option value="1">1장</option>
+                                <option value="3">3장</option>
+                                <option value="5">5장</option>
+                                <option value="7">7장</option>
+                                <option value="10">10장</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-sm" style="background: var(--primary); margin-top: 18px;" onclick="window.fetchImagesByKeywords()">키워드로 관련 이미지 자동 수집</button>
                     </div>
-                    <div style="flex: 1; min-width: 200px;">
-                        <label>참고 기사 URL (수정 가능)</label>
-                        <input type="text" id="art-source-url" placeholder="https://...">
+
+                    <!-- Selected Images Preview -->
+                    <div id="collected-images-preview" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 20px;">
+                        <!-- 이미지 미리보기가 여기에 나타남 -->
                     </div>
                 </div>
-                <div class="form-group" style="display: flex; gap: 20px; flex-wrap: wrap;">
-                    <div style="flex: 1;">
-                        <label>이미지 URL</label>
-                        <input type="text" id="art-image" placeholder="이미지 주소 입력...">
-                    </div>
+
+                <div class="form-group">
+                    <label>요약 (Summary)</label>
+                    <textarea id="art-summary" rows="2" placeholder="기사 요약..."></textarea>
                 </div>
                 <div class="form-group">
-                    <label>요약 (메타 설명)</label>
-                    <textarea id="art-summary" rows="2" placeholder="기사 요약문을 입력하세요..."></textarea>
-                </div>
-                <div class="form-group">
-                    <label>본문 내용 (HTML 가능)</label>
-                    <textarea id="art-content" rows="10" placeholder="기사 상세 내용을 작성하세요..."></textarea>
+                    <label>본문 내용 (Content)</label>
+                    <textarea id="art-content" rows="15" placeholder="본문 내용..."></textarea>
                 </div>
             </div>
         </div>
@@ -251,10 +265,10 @@
         </div>
 
         <!-- Trending Tab -->
-        <div id="tab-trending" class="hidden">
+        <div id="tab-trending" class="tab-content hidden">
             <div class="header" style="margin-bottom: 20px;">
                 <h1>실시간 글로벌 트렌드: <span id="current-cat-name" style="color:var(--accent);">국제 (World)</span></h1>
-                <button class="btn" onclick="fetchLiveTrends(event)">글로벌 피드 새로고침</button>
+                <button class="btn" onclick="fetchLiveTrends()">글로벌 피드 새로고침</button>
             </div>
 
             <!-- Category Filter Chips -->
@@ -298,7 +312,7 @@
         </div>
 
         <!-- Published Tab -->
-        <div id="tab-published" class="hidden">
+        <div id="tab-published" class="tab-content hidden">
             <div class="header">
                 <h1>발행된 기사 관리</h1>
             </div>
@@ -310,7 +324,7 @@
         </div>
 
         <!-- Settings Tab -->
-        <div id="tab-settings" class="hidden">
+        <div id="tab-settings" class="tab-content hidden">
             <div class="header">
                 <h1>설정 (Global API 키 관리)</h1>
                 <div id="api-status-bar" style="font-size: 11px; padding: 5px 15px; border-radius: 20px; background: #eee; font-weight: 700;">상태 확인 중...</div>
@@ -345,23 +359,15 @@
         </div>
     </main>
 
-    <script src="admin.js"></script>
+    <!-- Firebase SDKs (Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    
     <script>
-        function showTab(tab) {
-            document.querySelectorAll('main > div').forEach(div => div.classList.add('hidden'));
-            document.getElementById('tab-' + tab).classList.remove('hidden');
-            document.querySelectorAll('.nav-links li').forEach(li => li.classList.remove('active'));
-            
-            const links = document.querySelectorAll('.nav-links li');
-            if (tab === 'editor') links[0].classList.add('active');
-            else if (tab === 'trending') links[1].classList.add('active');
-            else if (tab === 'published') links[2].classList.add('active');
-            else if (tab === 'settings') links[3].classList.add('active');
-            
-            if(tab === 'published') loadPublished();
-            if(tab === 'trending') refreshTrending();
-            if(tab === 'settings') loadSettings();
-        }
+        // 캐시 방지를 위해 admin.js를 동적으로 로드
+        const script = document.createElement('script');
+        script.src = 'admin.js?v=' + Date.now();
+        document.body.appendChild(script);
     </script>
 </body>
 </html>

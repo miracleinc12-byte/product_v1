@@ -1,19 +1,21 @@
 // Firebase configuration for the web app
-// Replace the values below with your actual project configuration from the Firebase Console.
 const firebaseConfig = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT_ID.appspot.com",
-    messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-    appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyDK3SG9ixSpUPrO1yIRxkz0vXWMOK3Ro4g",
+  authDomain: "product-345fd.firebaseapp.com",
+  projectId: "product-345fd",
+  storageBucket: "product-345fd.firebasestorage.app",
+  messagingSenderId: "53907132444",
+  appId: "1:53907132444:web:59c282d658642009d3cfd9",
+  measurementId: "G-THJNSHMGX3"
 };
 
-// Initialize Firebase
-if (!firebase.apps.length) {
-    firebase.initializeApp(firebaseConfig);
+// Initialize Firebase (Compat mode for simple CDN usage)
+if (typeof firebase !== 'undefined') {
+    if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+    }
 }
-const db = firebase.firestore();
 
-// Export for use in other scripts if needed
-export { db };
+const db = (typeof firebase !== 'undefined') ? firebase.firestore() : null;
+
+export { db, firebaseConfig };
