@@ -5,11 +5,24 @@ window.internationalTrends = [];
 window.currentTrendCategory = "world";
 window.selectedImages = [];
 
-// API Base URL (Cloudflare Workers 배포 시 도메인에 맞춰 설정)
-// IDX 환경에서는 호스트네임 앞의 포트번호(예: 8080-)를 8787-로 바꿔야 합니다.
-const API_BASE_URL = window.location.hostname.includes('idx.google.com') 
-    ? window.location.origin.replace(/\/\/\d+-/, "//8787-")
-    : (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? 'http://localhost:8787' : ''); 
+// API Base URL 설정 (IDX 환경 호환성 극대화)
+function getApiBaseUrl() {
+    const origin = window.location.origin;
+    const hostname = window.location.hostname;
+
+    if (hostname.includes('idx.google.com')) {
+        // '8080-' 부분을 '8787-'로 확실하게 변경
+        return origin.replace(/\/\/\d+-/, (match) => match.replace(/\d+/, "8787"));
+    }
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+        return 'http://localhost:8787';
+    }
+    return ''; // 배포 환경
+}
+
+const API_BASE_URL = getApiBaseUrl();
+console.log("🚀 Frontend Origin:", window.location.origin);
+console.log("📍 API Target URL:", API_BASE_URL);
 
 // --- [핵심] 모든 함수를 window에 즉시 등록하여 ReferenceError 원천 차단 ---
 
@@ -26,21 +39,17 @@ window.showTab = function(tabId) {
     if (tabId === 'trending') window.fetchLiveTrends();
 };
 
-window.setTrendCategory = function(category, btn) {
-    console.log("Set Category:", category);
-    window.currentTrendCategory = category;
-    document.querySelectorAll('#trend-category-filter .btn-sm').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    const catDisplay = document.getElementById('current-cat-name');
-    if (catDisplay) catDisplay.textContent = btn.textContent;
-    window.fetchLiveTrends();
-};
-
 window.loadSettings = async function() {
-    console.log("Fetching settings from server proxy...");
+    const targetUrl = `${API_BASE_URL}/api/settings`;
+    console.log("📡 Settings API Call:", targetUrl);
+    
     try {
-        const res = await fetch(`${API_BASE_URL}/api/settings`);
+        const res = await fetch(targetUrl);
+        if (!res.ok) throw new Error(`Server Error: ${res.status}`);
+        
         const data = await res.json();
+        console.log("✅ Data Received:", data);
+        
         if (data && Object.keys(data).length > 0) {
             window.globalSettings = data;
             const mappings = { 'nyt': 'key-nyt', 'gemini': 'key-gemini', 'newsapi': 'key-newsapi', 'gnews': 'key-gnews', 'chatgpt': 'key-chatgpt' };
@@ -50,7 +59,9 @@ window.loadSettings = async function() {
             }
             window.checkApiStatus();
         }
-    } catch (err) { console.error("Sync Error:", err); }
+    } catch (err) { 
+        console.error("❌ API Connection Failed:", err.message);
+    }
 };
 
 window.saveSettings = async function() {
