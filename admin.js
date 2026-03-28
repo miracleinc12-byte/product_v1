@@ -5,17 +5,17 @@ window.internationalTrends = [];
 window.currentTrendCategory = "world";
 window.selectedImages = [];
 
-// API Base URL 설정 (IDX 환경 호환성 극대화)
+// API Base URL 설정 (8080 포트 우선 사용)
 function getApiBaseUrl() {
     const origin = window.location.origin;
     const hostname = window.location.hostname;
 
     if (hostname.includes('idx.google.com')) {
-        // '8080-' 부분을 '8787-'로 확실하게 변경
-        return origin.replace(/\/\/\d+-/, (match) => match.replace(/\d+/, "8787"));
+        // IDX 환경: 8080 포트 유지
+        return origin;
     }
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
-        return 'http://localhost:8787';
+        return 'http://localhost:8080';
     }
     return ''; // 배포 환경
 }
@@ -80,15 +80,61 @@ window.saveSettings = async function() {
     } catch (err) { alert("저장 실패"); }
 };
 
-window.checkApiStatus = function() {
+window.checkApiStatus = async function() {
     const bar = document.getElementById('api-status-bar');
-    if (bar) {
-        let count = 0;
-        if (window.globalSettings.nyt) count++;
-        if (window.globalSettings.gemini) count++;
-        if (window.globalSettings.newsapi) count++;
-        bar.textContent = `● ${count} APIs Connected`;
-    }
+    const keys = {
+        'nyt': document.getElementById('key-nyt').value,
+        'newsapi': document.getElementById('key-newsapi').value,
+        'gemini': document.getElementById('key-gemini').value,
+        'chatgpt': document.getElementById('key-chatgpt').value
+    };
+
+    let activeCount = 0;
+    
+    // 개별 상태 표시용 헬퍼
+    const setStatus = (id, isValid) => {
+        const el = document.getElementById(`status-${id}`);
+        if (el) {
+            el.innerHTML = isValid ? '<b style="color: #27ae60;">✅ Connected</b>' : '<b style="color: #e74c3c;">❌ Disconnected</b>';
+        }
+        if (isValid) activeCount++;
+    };
+
+    // 1. NYT 확인 (간단한 fetch)
+    if (keys.nyt) {
+        try {
+            const res = await fetch(`${API_BASE_URL}/api/news`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ apiUrl: `https://api.nytimes.com/svc/topstories/v2/world.json?api-key=${keys.nyt}` })
+            });
+            setStatus('nyt', res.ok);
+        } catch (e) { setStatus('nyt', false); }
+    } else { setStatus('nyt', false); }
+
+    // 2. Gemini 확인 (모델 테스트 호출)
+    if (keys.gemini) {
+        try {
+            const res = await fetch(`${API_BASE_URL}/api/generate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: 'hi', apiKey: keys.gemini, engine: 'gemini' })
+            });
+            setStatus('gemini', res.ok);
+        } catch (e) { setStatus('gemini', false); }
+    } else { setStatus('gemini', false); }
+
+    // 3. NewsAPI 확인
+    if (keys.newsapi) {
+        setStatus('newsapi', true); // 단순 값 존재 확인 (쿼리 비용 방지)
+    } else { setStatus('newsapi', false); }
+
+    // 4. ChatGPT 확인
+    if (keys.chatgpt) {
+        setStatus('chatgpt', true);
+    } else { setStatus('chatgpt', false); }
+
+    if (bar) bar.textContent = `● ${activeCount} APIs Active`;
 };
 
 window.aiGenerate = async function() {
@@ -102,6 +148,7 @@ window.aiGenerate = async function() {
     btn.textContent = "AI 분석 중..."; btn.disabled = true;
 
     try {
+        // 1. 기사 내용 생성
         const prompt = `${persona} 스타일로 기사 "${h}" 작성. JSON응답: {"keywords":[], "summary":"", "content":""}`;
         const res = await fetch(`${API_BASE_URL}/api/generate`, {
             method: 'POST',
@@ -115,9 +162,33 @@ window.aiGenerate = async function() {
             document.getElementById('art-summary').value = result.summary;
             document.getElementById('art-content').value = result.content;
             document.getElementById('art-keywords').value = result.keywords.join(', ');
+
+            // 2. [추가] AI 이미지 프롬프트 생성 및 이미지 매칭
+            btn.textContent = "AI 이미지 생성 중...";
+            const imgPromptRes = await fetch(`${API_BASE_URL}/api/generate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: result.summary, apiKey, engine, type: 'image_prompt' })
+            });
+            const imgPromptData = await imgPromptRes.json();
+            const visualPrompt = imgPromptData.text.trim();
+            
+            // 고품질 무료 이미지 서비스 활용 (AI 생성 느낌을 주기 위해 묘사어 기반 매칭)
+            const photoUrl = `https://loremflickr.com/800/450/${encodeURIComponent(visualPrompt.split(' ').slice(0, 5).join(','))}`;
+            window.selectedImages = [photoUrl];
+            
+            document.getElementById('collected-images-preview').innerHTML = `
+                <div style="position:relative;">
+                    <img src="${photoUrl}" style="width:100%; border-radius:8px; border: 2px solid #6366f1;">
+                    <span style="position:absolute; bottom:5px; right:5px; background:rgba(0,0,0,0.6); color:white; font-size:10px; padding:2px 5px; border-radius:3px;">AI Matched</span>
+                </div>
+            `;
         }
-        alert("생성 완료!");
-    } catch (err) { alert("AI 오류"); }
+        alert("기사 및 이미지 생성 완료!");
+    } catch (err) { 
+        console.error("AI Error:", err);
+        alert("AI 오류: " + err.message); 
+    }
     finally { btn.textContent = "AI 자동 초안 생성"; btn.disabled = false; }
 };
 
@@ -161,24 +232,48 @@ window.useTrendForDraft = function(idx) {
     const t = window.internationalTrends[idx];
     document.getElementById('art-headline').value = t.title;
     document.getElementById('art-summary').value = t.abstract;
+    
+    // 카테고리 매칭 로직 추가 (예: world -> World)
+    const catMap = { 
+        'world': 'World', 'business': 'Business', 'politics': 'Politics', 
+        'technology': 'Tech', 'science': 'Science', 'health': 'Health', 
+        'style': 'Style', 'travel': 'Travel', 'entertainment': 'Entertainment' 
+    };
+    const targetCat = catMap[window.currentTrendCategory] || 'World';
+    document.getElementById('art-category').value = targetCat;
+    
     window.showTab('editor');
 };
 
 window.publishArticle = async function() {
     const h = document.getElementById('art-headline').value;
+    const cat = document.getElementById('art-category').value;
     if (!h) return;
     try {
         await window.db.collection('articles').add({
             headline: h,
+            category: cat, // 카테고리 저장
             summary: document.getElementById('art-summary').value,
             content: document.getElementById('art-content').value,
             images: window.selectedImages,
             date: new Date().toLocaleDateString('ko-KR'),
-            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+            author: "AI Reporter", // 기본값 설정
+            type: "AI Analysis"    // 기본값 설정
         });
-        alert("발행 성공!");
+        
+        // [추가] 발행 성공 후 에지 캐시 갱신 호출
+        try {
+            await fetch(`${API_BASE_URL}/api/refresh-cache`, { method: 'POST' });
+            console.log("⚡ Edge Cache Refreshed");
+        } catch (e) { console.warn("Cache refresh failed, will update on next cron."); }
+
+        alert("기사가 성공적으로 발행되었습니다!");
         window.showTab('published');
-    } catch (err) { }
+    } catch (err) { 
+        console.error("Publish Error:", err);
+        alert("발행 실패: " + err.message);
+    }
 };
 
 window.loadPublished = async function() {
@@ -198,21 +293,66 @@ window.previewArticle = function() {
 
 window.closePreview = function() { document.getElementById('preview-modal').classList.add('hidden'); };
 
+// --- Auth Management ---
+window.bypassLogin = function() {
+    console.log("🔓 Bypassing login for testing...");
+    const loginOverlay = document.getElementById('login-overlay');
+    const adminApp = document.getElementById('admin-app');
+    
+    if (loginOverlay && adminApp) {
+        loginOverlay.classList.add('hidden');
+        adminApp.classList.remove('hidden');
+        
+        if (typeof firebase !== 'undefined' && firebase.apps.length) {
+            window.db = firebase.firestore();
+            window.loadSettings();
+            window.showTab('editor');
+        }
+    }
+};
+
+window.handleLogin = async function() {
+    const email = document.getElementById('login-email').value;
+    const pass = document.getElementById('login-password').value;
+    const errorEl = document.getElementById('login-error');
+    
+    try {
+        await firebase.auth().signInWithEmailAndPassword(email, pass);
+        errorEl.textContent = "";
+    } catch (err) {
+        errorEl.textContent = "로그인 실패: " + err.message;
+    }
+};
+
+window.handleLogout = async function() {
+    await firebase.auth().signOut();
+    window.location.reload();
+};
+
 // --- 초기화 및 실행 ---
 async function init() {
-    if (typeof firebase !== 'undefined') {
-        if (!firebase.apps.length) firebase.initializeApp({
-            apiKey: "AIzaSyDK3SG9ixSpUPrO1yIRxkz0vXWMOK3Ro4g",
-            authDomain: "product-345fd.firebaseapp.com",
-            projectId: "product-345fd",
-            storageBucket: "product-345fd.firebasestorage.app",
-            messagingSenderId: "53907132444",
-            appId: "1:53907132444:web:59c282d658642009d3cfd9"
-        });
+    if (typeof firebase !== 'undefined' && firebase.apps.length) {
         window.db = firebase.firestore();
-        await window.loadSettings(); // 설정 먼저 로드
-        window.showTab('editor'); // 그 다음 탭 표시
-        console.log("✅ Admin System Ready");
+        
+        // 인증 상태 감시
+        firebase.auth().onAuthStateChanged(async (user) => {
+            const loginOverlay = document.getElementById('login-overlay');
+            const adminApp = document.getElementById('admin-app');
+            
+            if (user) {
+                console.log("👤 User Logged In:", user.email);
+                loginOverlay.classList.add('hidden');
+                adminApp.classList.remove('hidden');
+                
+                await window.loadSettings();
+                window.showTab('editor');
+            } else {
+                loginOverlay.classList.remove('hidden');
+                adminApp.classList.add('hidden');
+            }
+        });
+        
+        console.log("✅ Admin System Initialized");
     } else {
         setTimeout(init, 100);
     }

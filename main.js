@@ -86,21 +86,33 @@ const initialArticles = [
     { headline: "Bhutan Becomes the First Carbon-Negative Hub", summary: "The Himalayan kingdom launches new digital nomad visas for sustainable tech workers.", category: "Travel", image: "https://images.unsplash.com/photo-1506466010722-395aa2bef877?auto=format&fit=crop&q=80&w=1200", author: "Himalayan Explorer", date: "March 10, 2026", type: "Normal", content: "<p>Work from the roof of the world...</p>" }
 ];
 
+// API Base URL 설정 (IDX 환경 호환성 극대화)
+function getApiBaseUrl() {
+    const origin = window.location.origin;
+    const hostname = window.location.hostname;
+    if (hostname.includes('idx.google.com')) {
+        return origin.replace(/\/\/\d+-/, (match) => match.replace(/\d+/, "8787"));
+    }
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+        return 'http://localhost:8787';
+    }
+    return ''; // 배포 환경
+}
+const API_BASE_URL = getApiBaseUrl();
+
 async function fetchAllArticles() {
     try {
-        console.log("Fetching articles from Firestore...");
-        const snapshot = await db.collection('articles')
-            .orderBy('timestamp', 'desc')
-            .limit(50)
-            .get();
+        console.log("⚡ Fetching articles from Edge Cache API...");
+        const res = await fetch(`${API_BASE_URL}/api/articles`);
+        if (!res.ok) throw new Error("API Fetch Failed");
         
-        const dbArticles = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const dbArticles = await res.json();
         
         // Merge with initial articles if DB is empty or for baseline coverage
         allFetchedArticles = [...dbArticles, ...initialArticles];
         return allFetchedArticles;
     } catch (err) {
-        console.error("Firestore Error:", err);
+        console.error("Cache API Error, falling back to initial data:", err);
         return initialArticles;
     }
 }
@@ -210,24 +222,32 @@ class NewsArticle extends HTMLElement {
     render() {
         const headline = this.getAttribute('headline') || '';
         const summary = this.getAttribute('summary') || '';
-        const image = this.getAttribute('image') || '';
+        let image = this.getAttribute('image') || '';
         const type = this.getAttribute('type') || '';
         const size = this.getAttribute('size') || 'normal';
+        
+        // 이미지가 없을 경우 플레이스홀더 처리 (선택사항)
+        if (!image) image = 'https://via.placeholder.com/800x450?text=The+Modern+Times';
+
         this.shadowRoot.innerHTML = `
             <style>
-                :host { display: block; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid var(--border-nyt, #dfdfdf); cursor: pointer; transition: opacity 0.2s; }
-                :host(:hover) { opacity: 0.8; }
-                .type-label { font-family: 'Inter', sans-serif; font-size: 10px; font-weight: 800; color: ${type === 'LIVE' ? '#d42027' : 'var(--text-primary)'}; text-transform: uppercase; margin-bottom: 5px; display: ${type && type !== 'Normal' ? 'block' : 'none'}; }
-                .headline { font-family: 'Libre Baskerville', serif; font-size: ${size === 'small' ? '15px' : '22px'}; line-height: 1.15; font-weight: 700; margin: 0 0 8px 0; color: var(--text-primary); }
-                .summary { font-family: 'PT Serif', serif; font-size: ${size === 'small' ? '12.5px' : '14.5px'}; line-height: 1.35; color: var(--text-secondary); margin: 0; }
-                .image { width: 100%; display: ${image ? 'block' : 'none'}; margin-bottom: 12px; }
-                .image img { width: 100%; height: auto; display: block; border-radius: 1px; }
+                :host { display: block; margin-bottom: 25px; padding-bottom: 20px; border-bottom: 1px solid var(--border-nyt, #dfdfdf); cursor: pointer; transition: transform 0.2s ease, opacity 0.2s; }
+                :host(:hover) { opacity: 0.9; transform: translateY(-2px); }
+                .article { display: flex; flex-direction: column; gap: 12px; }
+                .type-label { font-family: 'Inter', sans-serif; font-size: 10px; font-weight: 800; color: ${type === 'LIVE' ? '#d42027' : '#6366f1'}; text-transform: uppercase; margin-bottom: 2px; display: ${type && type !== 'Normal' ? 'block' : 'none'}; }
+                .headline { font-family: 'Libre Baskerville', serif; font-size: ${size === 'small' ? '16px' : '24px'}; line-height: 1.2; font-weight: 700; margin: 0; color: var(--text-primary); }
+                .summary { font-family: 'PT Serif', serif; font-size: ${size === 'small' ? '13px' : '15px'}; line-height: 1.45; color: var(--text-secondary); margin: 0; }
+                .image-container { width: 100%; position: relative; overflow: hidden; border-radius: 4px; aspect-ratio: 16 / 9; background: #f0f0f0; }
+                .image-container img { width: 100%; height: 100%; object-fit: cover; transition: scale 0.5s ease; }
+                :host(:hover) .image-container img { scale: 1.05; }
             </style>
             <div class="article" id="article-box">
-                ${image ? `<div class="image"><img src="${image}"></div>` : ''}
-                <div class="type-label">${type}</div>
-                <h2 class="headline">${headline}</h2>
-                <p class="summary">${summary}</p>
+                <div class="image-container"><img src="${image}" loading="lazy"></div>
+                <div class="content-area">
+                    <div class="type-label">${type}</div>
+                    <h2 class="headline">${headline}</h2>
+                    <p class="summary">${summary}</p>
+                </div>
             </div>
         `;
         this.shadowRoot.getElementById('article-box').onclick = () => this.handleArticleClick();

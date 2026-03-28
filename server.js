@@ -29,6 +29,15 @@ app.get('/api/settings', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// 뉴스 목록 조회 API (worker.js의 기능을 로컬 서버에 통합)
+app.get('/api/articles', async (req, res) => {
+    try {
+        const snapshot = await db.collection('articles').orderBy('timestamp', 'desc').limit(20).get();
+        const articles = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        res.json(articles);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // 외부 API 프록시
 app.post('/api/news', async (req, res) => {
     try {
@@ -38,15 +47,15 @@ app.post('/api/news', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// AI 기사 생성 (가장 안정적인 v1 API 사용)
+// AI 기사 생성 (가장 호환성이 높은 gemini-pro 모델 사용)
 app.post('/api/generate', async (req, res) => {
     const { prompt, apiKey, engine } = req.body;
-    console.log(`[AI Request] Engine: ${engine} (Safe Mode)`);
+    console.log(`[AI Request] Engine: ${engine} (Legacy Mode)`);
 
     try {
         if (engine === 'gemini') {
-            // v1 API + gemini-1.5-flash (가장 높은 가용성)
-            const url = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+            // v1 API + gemini-pro (가장 높은 호환성)
+            const url = `https://generativelanguage.googleapis.com/v1/models/gemini-pro:generateContent?key=${apiKey}`;
             const response = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
